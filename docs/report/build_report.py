@@ -22,14 +22,14 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 from docx.text.paragraph import Paragraph
 
-from content import BLOCKS, STUDENT, GROUP, TOPIC, SUPERVISOR, SCHEDULE_ROWS
+from content import BLOCKS, STUDENT, GROUP, TOPIC, SUPERVISOR
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TEMPLATE = HERE / "title_template.docx"
-OUT_DOCX = HERE / "Отчет_НИР_Нестеров.docx"
-OUT_PDF = HERE / "Отчет_НИР_Нестеров.pdf"
-PAGES_FILE = HERE / "pages.json"
+OUT_DOCX = HERE / "Отчет_НИР_Нестеров-v2.docx"
+OUT_PDF = HERE / "Отчет_НИР_Нестеров-v2.pdf"
+PAGES_FILE = HERE / "pages_v2.json"
 SOFFICE = Path("C:/Program Files/LibreOffice/program/soffice.exe")
 
 BODY_LEFT = Cm(3.0)
@@ -38,6 +38,7 @@ BODY_TOP = Cm(2.0)
 BODY_BOTTOM = Cm(2.0)
 
 BOLD_RE = re.compile(r"(\*\*.+?\*\*|\*[^*]+?\*)")
+SUB_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z])?_(?:\{([^{}]*)\}|([A-Za-z0-9]+))")
 
 
 def _set_font(run, size: float = 14, *, bold: bool | None = None, italic: bool | None = None) -> None:
@@ -56,25 +57,43 @@ def _set_font(run, size: float = 14, *, bold: bool | None = None, italic: bool |
         rfonts.set(qn(attr), "Times New Roman")
 
 
+def _add_styled(paragraph, text: str, size: float, *, bold: bool = False, italic: bool = False) -> None:
+    """Добавить текст, оформляя индексы вида x_i и G_{k} как подстрочные."""
+    position = 0
+    for match in SUB_RE.finditer(text):
+        chunk = text[position : match.start()]
+        if chunk:
+            _set_font(paragraph.add_run(chunk), size, bold=bold, italic=italic)
+        base = match.group(1)
+        if base:
+            _set_font(paragraph.add_run(base), size, bold=bold, italic=italic)
+        inner = match.group(2) if match.group(2) is not None else match.group(3)
+        run = paragraph.add_run(inner.replace("_", ""))
+        _set_font(run, size, bold=bold, italic=italic)
+        run.font.subscript = True
+        position = match.end()
+    tail = text[position:]
+    if tail:
+        _set_font(paragraph.add_run(tail), size, bold=bold, italic=italic)
+
+
 def _add_inline(paragraph, text: str, size: float = 14) -> None:
     # Экранированная звёздочка не участвует в разметке курсива.
-    text = text.replace("\\*", "\x00")
+    text = text.replace("\\*", "\x00").replace(" %", "\u00a0%").replace(" = ", "\u00a0=\u00a0")
     position = 0
     for match in BOLD_RE.finditer(text):
         chunk = text[position : match.start()]
         if chunk:
-            _set_font(paragraph.add_run(chunk.replace("\x00", "*")), size)
+            _add_styled(paragraph, chunk.replace("\x00", "*"), size)
         fragment = match.group(0)
         if fragment.startswith("**"):
-            run = paragraph.add_run(fragment[2:-2].replace("\x00", "*"))
-            _set_font(run, size, bold=True)
+            _add_styled(paragraph, fragment[2:-2].replace("\x00", "*"), size, bold=True)
         else:
-            run = paragraph.add_run(fragment[1:-1].replace("\x00", "*"))
-            _set_font(run, size, italic=True)
+            _add_styled(paragraph, fragment[1:-1].replace("\x00", "*"), size, italic=True)
         position = match.end()
     tail = text[position:]
     if tail:
-        _set_font(paragraph.add_run(tail.replace("\x00", "*")), size)
+        _add_styled(paragraph, tail.replace("\x00", "*"), size)
 
 
 def _paragraph_format(paragraph, *, first_line: bool = True, size: float = 14) -> None:
@@ -314,50 +333,6 @@ def _add_toc(document: Document, entries: list[tuple[int, str]], pages: dict[str
         _set_font(run, 14)
 
 
-def _add_schedule(document: Document) -> None:
-    title = document.add_paragraph()
-    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    title.paragraph_format.space_before = Pt(0)
-    title.paragraph_format.space_after = Pt(12)
-    _set_font(title.add_run("ГРАФИК ПРОХОЖДЕНИЯ НИР"), 14, bold=True)
-
-    rows = [["Номер п/п", "Перечень работ в соответствии с заданием", "Отметка о выполнении работы"]]
-    rows.extend(
-        [[str(index), work, "выполнено"] for index, work in enumerate(SCHEDULE_ROWS, start=1)]
-    )
-    table = document.add_table(rows=len(rows), cols=3)
-    table.style = "Table Grid"
-    table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    _fixed_layout(table)
-    widths = (Cm(1.8), Cm(10.7), Cm(4.0))
-    for column_index, width in enumerate(widths):
-        table.columns[column_index].width = width
-    for row_index, values in enumerate(rows):
-        for column_index, value in enumerate(values):
-            cell = table.cell(row_index, column_index)
-            cell.width = widths[column_index]
-            paragraph = cell.paragraphs[0]
-            paragraph.alignment = (
-                WD_ALIGN_PARAGRAPH.CENTER
-                if row_index == 0 or column_index != 1
-                else WD_ALIGN_PARAGRAPH.LEFT
-            )
-            paragraph.paragraph_format.space_before = Pt(0)
-            paragraph.paragraph_format.space_after = Pt(0)
-            paragraph.paragraph_format.line_spacing = 1.0
-            _add_inline(paragraph, value, 12)
-            if row_index == 0:
-                for run in paragraph.runs:
-                    run.font.bold = True
-
-    sign = document.add_paragraph()
-    sign.paragraph_format.space_before = Pt(24)
-    sign.paragraph_format.tab_stops.add_tab_stop(Cm(9.2), WD_TAB_ALIGNMENT.LEFT)
-    sign.paragraph_format.line_spacing = 1.0
-    _set_font(sign.add_run("Руководитель практики (от МЭИ)\t"), 14)
-    _set_font(sign.add_run("______________ / " + SUPERVISOR + " /"), 12)
-
-
 def build(pages: dict[str, int]) -> Path:
     document = Document(TEMPLATE)
     _fill_title(document)
@@ -387,13 +362,7 @@ def build(pages: dict[str, int]) -> Path:
         settings.append(OxmlElement("w:autoHyphenation"))
 
     entries = [(level, text) for level, text in _entries()]
-    _add_toc(document, [(1, "График прохождения НИР")] + entries, pages)
-
-    # График прохождения НИР идёт отдельной страницей после содержания.
-    schedule_break = document.add_paragraph()
-    schedule_break.add_run().add_break()
-    schedule_break.paragraph_format.page_break_before = True
-    _add_schedule(document)
+    _add_toc(document, entries, pages)
 
     for block in BLOCKS:
         kind = block[0]
@@ -445,10 +414,9 @@ def _find_pages(entries: list[tuple[int, str]]) -> dict[str, int]:
     pages: dict[str, int] = {}
     body_start = 0
     for index, page_text in enumerate(texts):
-        # Заголовок графика набран прописными, а строка содержания — строчными,
-        # поэтому регистр различает титул раздела и ссылку в содержании.
-        if "ГРАФИК ПРОХОЖДЕНИЯ НИР" in page_text:
-            pages["График прохождения НИР"] = index + 1
+        # Строки содержания тоже содержат названия разделов, поэтому поиск
+        # начинается со страницы, следующей за содержанием.
+        if "СОДЕРЖАНИЕ" in page_text:
             body_start = index + 1
             break
     for _, text in entries:
