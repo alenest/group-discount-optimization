@@ -1,6 +1,6 @@
 {
   "data_dir": "data_repeated",
-  "exhaustive_max_n": 22,
+  "exhaustive_max_n": 25,
   "instances": 170,
   "sizes": 17,
   "rows": 630

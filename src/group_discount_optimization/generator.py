@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .instance import Group, Instance, Item
+
 DEFAULT_SIZES = (12, 15, 18, 20, 22, 25, 30, 40, 50, 60, 75, 100)
 DEFAULT_Q = 10
 DEFAULT_INSTANCES_PER_SIZE = 1
@@ -19,7 +21,15 @@ DEFAULT_MIN_GROUPS = 2
 DEFAULT_MAX_GROUPS = 3
 
 
-def _choose_thresholds(group_count: int, rng: np.random.Generator) -> list[int]:
+def _choose_thresholds(
+    group_count: int, rng: np.random.Generator, override: list[int] | None = None
+) -> list[int]:
+    if override is not None:
+        if len(override) != group_count:
+            raise ValueError("Число порогов должно совпадать с числом групп.")
+        if any(value < 2 for value in override):
+            raise ValueError("Порог группы должен быть не меньше 2.")
+        return list(override)
     if group_count == 2:
         # Не берём 5/5: при Q=10 оставляем место и для проверки предметов вне групп.
         choices = ((4, 4), (4, 5), (5, 4))
@@ -121,7 +131,14 @@ def _weight_for_witness(
 
 
 def _make_instance(
-    n: int, q: int, group_count: int, seed: int
+    n: int,
+    q: int,
+    group_count: int,
+    seed: int,
+    *,
+    thresholds: list[int] | None = None,
+    discount_range: tuple[int, int] = (25, 50),
+    bonus_range: tuple[int, int] = (0, 50),
 ) -> tuple[dict[str, np.ndarray], dict]:
     if n < 1 or not 1 <= q <= n:
         raise ValueError("Требуется 1 <= Q <= n.")
@@ -129,7 +146,7 @@ def _make_instance(
         raise ValueError("Для начального набора group_count должен быть 2 или 3.")
 
     rng = np.random.default_rng(seed)
-    thresholds = _choose_thresholds(group_count, rng)
+    thresholds = _choose_thresholds(group_count, rng, thresholds)
     group_sizes, ungrouped_count = _allocate_group_sizes(n, thresholds, rng)
 
     item_ids = np.arange(1, n + 1, dtype=np.int64)
@@ -153,8 +170,8 @@ def _make_instance(
         offset += item_count
         ids_key = f"group_{group_id:03d}_item_ids"
         arrays[ids_key] = ids
-        discount = int(rng.integers(25, 51))
-        bonus = int(rng.integers(0, 51))
+        discount = int(rng.integers(discount_range[0], discount_range[1] + 1))
+        bonus = int(rng.integers(bonus_range[0], bonus_range[1] + 1))
         discounts.append(discount)
         bonuses.append(bonus)
         group_arrays.append(ids)
@@ -227,9 +244,9 @@ def _make_instance(
         "generation": {
             "weight_range": [1, 100],
             "utility_range": [1, 100],
-            "discount_percent_range": [25, 50],
-            "utility_bonus_percent_range": [0, 50],
-            "threshold_range": [4, 5],
+            "discount_percent_range": [int(discount_range[0]), int(discount_range[1])],
+            "utility_bonus_percent_range": [int(bonus_range[0]), int(bonus_range[1])],
+            "threshold_range": [int(min(thresholds)), int(max(thresholds))],
             "group_membership_overlap": False,
             "ungrouped_items_included": True,
             "capacity_rule": (
@@ -248,6 +265,56 @@ def _make_instance(
         ],
     }
     return arrays, metadata
+
+
+def make_instance(
+    n: int,
+    q: int,
+    group_count: int,
+    seed: int,
+    *,
+    thresholds: list[int] | None = None,
+    discount_range: tuple[int, int] = (25, 50),
+    bonus_range: tuple[int, int] = (0, 50),
+) -> Instance:
+    """Создать экземпляр в памяти по тем же правилам, что и набор в каталоге.
+
+    Управляемые пороги и диапазоны скидки и бонуса нужны для экспериментов,
+    в которых один параметр меняется при фиксированных остальных.
+    """
+    arrays, metadata = _make_instance(
+        n,
+        q,
+        group_count,
+        seed,
+        thresholds=thresholds,
+        discount_range=discount_range,
+        bonus_range=bonus_range,
+    )
+    items = tuple(
+        Item(int(item_id), int(weight), int(utility))
+        for item_id, weight, utility in zip(
+            arrays["item_ids"], arrays["weights"], arrays["utilities"], strict=True
+        )
+    )
+    groups = tuple(
+        Group(
+            group_id=int(group["id"]),
+            item_ids=tuple(int(value) for value in arrays[group["item_ids_key"]]),
+            min_selected_for_discount=int(group["min_selected_for_discount"]),
+            weight_discount_percent=int(group["weight_discount_percent"]),
+            utility_bonus_percent=int(group["utility_bonus_percent"]),
+        )
+        for group in metadata["groups"]
+    )
+    return Instance(
+        items=items,
+        groups=groups,
+        target_item_count=q,
+        capacity=float(metadata["capacity"]),
+        seed=seed,
+        instance_id=f"synthetic_{seed}",
+    )
 
 
 def generate_dataset(

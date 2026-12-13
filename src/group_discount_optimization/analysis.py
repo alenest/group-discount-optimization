@@ -514,6 +514,50 @@ def _plot_active_groups(rows: list[dict[str, object]], output_dir: Path) -> Path
     return path
 
 
+def _plot_gap_distribution(rows: list[dict[str, object]], output_dir: Path) -> Path:
+    methods = (
+        ("greedy_group_aware", "Жадный с учётом групп", "#c55a11"),
+        ("greedy_ratio", "Жадный по отношению u/w", "#548235"),
+    )
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10.5, 4.6))
+    for method, label, color in methods:
+        values = _series_gaps(rows, method)
+        if not values:
+            continue
+        bins = [value / 2 for value in range(0, 62)]
+        left.hist(values, bins=bins, alpha=0.55, label=label, color=color, edgecolor="white")
+        ordered = sorted(values)
+        share = [(index + 1) / len(ordered) * 100.0 for index in range(len(ordered))]
+        right.step(ordered, share, where="post", linewidth=2, color=color, label=label)
+    left.set_xlabel("Отклонение от оптимума, %")
+    left.set_ylabel("Число экземпляров")
+    left.set_xlim(0, 32)
+    left.grid(True, alpha=0.3)
+    left.legend()
+    right.set_xlabel("Отклонение от оптимума, %")
+    right.set_ylabel("Доля экземпляров не выше x, %")
+    right.set_xlim(0, 32)
+    right.set_ylim(0, 102)
+    right.grid(True, alpha=0.3)
+    right.legend()
+    fig.tight_layout()
+    path = output_dir / "gap_distribution.png"
+    fig.savefig(path, dpi=160)
+    plt.close(fig)
+    return path
+
+
+def _series_gaps(rows: list[dict[str, object]], method: str) -> list[float]:
+    values: list[float] = []
+    for row in rows:
+        if row["method"] != method or not bool(row["feasible"]):
+            continue
+        gap = row.get("gap_percent")
+        if gap is not None:
+            values.append(float(gap))
+    return values
+
+
 def analyze(
     results_path: str | Path | list[str | Path],
     output_dir: str | Path = "reports",
@@ -530,6 +574,7 @@ def analyze(
         "summary": summary_path,
         "utility": _plot_utility(rows, figures_dir),
         "gap": _plot_gap(rows, figures_dir),
+        "gap_distribution": _plot_gap_distribution(rows, figures_dir),
         "runtime": _plot_runtime(rows, figures_dir),
         "feasibility": _plot_feasibility(rows, figures_dir),
         "group_distribution": _plot_group_distribution(rows, figures_dir),
