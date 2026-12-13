@@ -118,7 +118,7 @@ python -m group_discount_optimization.analysis --results reports/results.csv --o
 
 ```bash
 python -m group_discount_optimization.analysis \
-    --results reports/repeated_main/results.csv reports/repeated_2425/results.csv \
+    --results reports/runs/main/results.csv reports/runs/extra/results.csv \
     --output reports \
     --merge-output reports/results.csv
 ```
@@ -132,8 +132,11 @@ python -m group_discount_optimization.analysis \
 ├── data/                         фиксированные экземпляры
 ├── data_repeated/                экземпляры для повторных прогонов
 ├── data_repeated_2425/           дополнительные экземпляры для n = 24, 25
-├── docs/                         модель, формат данных, планы и тезис
+├── docs/                         модель, формат данных и описание алгоритмов
+│   ├── thesis/                   текст и файлы тезиса МНТК
+│   └── report/                   отчёт по НИР и его сборка
 ├── reports/                      результаты, сводки и графики
+│   └── runs/                     журналы прогонов по наборам данных
 ├── src/group_discount_optimization/
 │   ├── instance.py               модель и загрузчик
 │   ├── evaluation.py             оценщик решения
@@ -180,5 +183,5 @@ python -m pytest
 - [`docs/mathematical_model.md`](docs/mathematical_model.md): постановка задачи и формулы;
 - [`docs/data_generation.md`](docs/data_generation.md): формат данных и генератор;
 - [`docs/algorithm_plan.md`](docs/algorithm_plan.md): описание алгоритмов;
-- [`docs/thesis.md`](docs/thesis.md): текст тезиса, [`docs/thesis.docx`](docs/thesis.docx) и [`docs/thesis.pdf`](docs/thesis.pdf): готовые файлы;
+- [`docs/thesis/thesis.md`](docs/thesis/thesis.md): текст тезиса, [`docs/thesis/thesis.docx`](docs/thesis/thesis.docx) и [`docs/thesis/thesis.pdf`](docs/thesis/thesis.pdf): готовые файлы;
 - [`reports/report.md`](reports/report.md): результаты экспериментов.

@@ -39,7 +39,7 @@
 
 ## 6. Связь с тезисом МНТК
 
-Содержательная часть тезиса не только постановка, но и сравнение методов: точный перебор на малых `n` и жадный алгоритм на всех доступных размерах. Структура тезиса и план работы собраны в [`thesis_plan.md`](thesis_plan.md), текст тезиса находится в [`thesis.md`](thesis.md).
+Содержательная часть тезиса не только постановка, но и сравнение методов: точный перебор на малых `n` и жадный алгоритм на всех доступных размерах. Текст тезиса находится в [`thesis/thesis.md`](thesis/thesis.md).
 
 ## 7. Реализация и результаты
 
@@ -57,7 +57,7 @@
 Команды воспроизведения:
 
 ```bash
-python -m group_discount_optimization.experiment --data data_repeated --output reports/repeated_main --exhaustive-max-n 22
-python -m group_discount_optimization.experiment --data data_repeated_2425 --output reports/repeated_2425 --exhaustive-max-n 25
-python -m group_discount_optimization.analysis --results reports/repeated_main/results.csv reports/repeated_2425/results.csv --output reports --merge-output reports/results.csv
+python -m group_discount_optimization.experiment --data data_repeated --output reports/runs/main --exhaustive-max-n 22
+python -m group_discount_optimization.experiment --data data_repeated_2425 --output reports/runs/extra --exhaustive-max-n 25
+python -m group_discount_optimization.analysis --results reports/runs/main/results.csv reports/runs/extra/results.csv --output reports --merge-output reports/results.csv
 ```
