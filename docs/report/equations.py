@@ -46,6 +46,12 @@ def _delim(inner: str, begin: str = "(", end: str = ")") -> str:
     )
 
 
+def _eqarr(rows: list[str]) -> str:
+    """Несколько строк формулы, выровненных по левому краю."""
+    body = "".join(f"<m:e>{row}</m:e>" for row in rows)
+    return f"<m:eqArr>{body}</m:eqArr>"
+
+
 def _x(letter: str, index: str = "i") -> str:
     return _sub(_r(letter), _r(index))
 
@@ -89,6 +95,33 @@ _EQUATIONS = {
         + _nary("∑", _r("i∈") + _sub(_r("G"), _r("k")), "", _x("x"))
         + _r(" ≥ ")
         + _sub(_r("t"), _r("k"))
+    ),
+    "activation_linear": lambda: (
+        _sub(_r("t"), _r("k"))
+        + _sub(_r("y"), _r("k"))
+        + _r(" ≤ ")
+        + _nary("∑", _r("i∈") + _sub(_r("G"), _r("k")), "", _x("x"))
+        + _r(" ≤ ")
+        + _sub(_r("t"), _r("k"))
+        + _r(" − 1 + ")
+        + _delim(
+            _sub(_r("m"), _r("k"))
+            + _r(" − ")
+            + _sub(_r("t"), _r("k"))
+            + _r(" + 1")
+        )
+        + _sub(_r("y"), _r("k"))
+    ),
+    "product": lambda: _eqarr(
+        [
+            _sub(_r("z"), _r("ik")) + _r(" = ") + _sub(_r("x"), _r("i")) + _sub(_r("y"), _r("k"))
+            + _r(",  i∈") + _sub(_r("G"), _r("k")),
+            _sub(_r("z"), _r("ik")) + _r(" ≤ ") + _sub(_r("x"), _r("i"))
+            + _r(",   ") + _sub(_r("z"), _r("ik")) + _r(" ≤ ") + _sub(_r("y"), _r("k"))
+            + _r(",   ") + _sub(_r("z"), _r("ik"))
+            + _r(" ≥ ") + _sub(_r("x"), _r("i")) + _r(" + ")
+            + _sub(_r("y"), _r("k")) + _r(" − 1"),
+        ]
     ),
     "weight": lambda: _r("W(x,y) = ") + _group_weight(),
     "utility": lambda: _r("U(x,y) = ") + _group_utility(),

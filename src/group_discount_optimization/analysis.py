@@ -17,6 +17,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.axes import Axes  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 
 _GROUP_KEYS = ("1", "2", "3", "outside")
 
@@ -303,18 +304,20 @@ def _plot_gap(rows: list[dict[str, object]], output_dir: Path) -> Path:
     fig, ax = plt.subplots(figsize=(10, 5.4))
     _plot_series_with_band(
         ax, rows, "greedy_ratio", "gap_percent",
-        "Жадный по отношению u/w (только допустимые)", "#548235", "^",
+        "Жадный по отношению u/w (N = 57, только допустимые)", "#548235", "^",
         gap_only=True,
     )
     _plot_series_with_band(
         ax, rows, "greedy_group_aware", "gap_percent",
-        "Жадный с учётом групп", "#c55a11", "s", gap_only=True,
+        "Жадный с учётом групп (N = 70)", "#c55a11", "s", gap_only=True,
     )
-    ax.set_title("Среднее отклонение от оптимума")
+    ax.set_title("Отклонение от оптимума: среднее и диапазон min–max (только допустимые решения)")
     ax.set_xlabel("Число предметов n")
     ax.set_ylabel("Отклонение от оптимума, %")
     ax.grid(True, alpha=0.3)
-    ax.legend()
+    handles, labels = ax.get_legend_handles_labels()
+    handles.append(Patch(facecolor="#777777", edgecolor="none", alpha=0.25, label="Диапазон min–max"))
+    ax.legend(handles=handles)
     fig.tight_layout()
     path = output_dir / "gap_by_n.png"
     fig.savefig(path, dpi=160)
@@ -352,13 +355,13 @@ def _plot_feasibility(rows: list[dict[str, object]], output_dir: Path) -> Path:
     grouped = _group_by_method(rows)
     n_values = sorted({int(row["n"]) for row in rows})
     methods = (
-        ("greedy_group_aware", "Жадный с учётом групп", "#c55a11", "s"),
-        ("greedy_ratio", "Жадный по отношению u/w", "#548235", "^"),
-        ("greedy_no_groups", "Жадный без групп", "#7f7f7f", "x"),
+        ("greedy_group_aware", "Жадный с учётом групп", "#c55a11", "s", "-", 4),
+        ("greedy_ratio", "Жадный по отношению u/w", "#548235", "^", "--", 5),
+        ("greedy_no_groups", "Жадный без групп", "#7f7f7f", "x", ":", 2),
     )
 
     fig, ax = plt.subplots(figsize=(10, 5.2))
-    for method, label, color, marker in methods:
+    for method, label, color, marker, linestyle, zorder in methods:
         x: list[int] = []
         y: list[float] = []
         for n in n_values:
@@ -371,7 +374,18 @@ def _plot_feasibility(rows: list[dict[str, object]], output_dir: Path) -> Path:
             x.append(n)
             y.append(float(share) * 100.0)
         if x:
-            ax.plot(x, y, marker=marker, linewidth=2, markersize=6, label=label, color=color)
+            ax.plot(
+                x,
+                y,
+                marker=marker,
+                linewidth=1.8 if linestyle != "-" else 2.2,
+                linestyle=linestyle,
+                markersize=7 if marker != "x" else 6,
+                markerfacecolor="none" if marker == "^" else color,
+                label=label,
+                color=color,
+                zorder=zorder,
+            )
 
     ax.set_title("Доля допустимых решений")
     ax.set_xlabel("Число предметов n")
@@ -516,8 +530,8 @@ def _plot_active_groups(rows: list[dict[str, object]], output_dir: Path) -> Path
 
 def _plot_gap_distribution(rows: list[dict[str, object]], output_dir: Path) -> Path:
     methods = (
-        ("greedy_group_aware", "Жадный с учётом групп", "#c55a11"),
-        ("greedy_ratio", "Жадный по отношению u/w", "#548235"),
+        ("greedy_group_aware", "Жадный с учётом групп (N = 70)", "#c55a11"),
+        ("greedy_ratio", "Жадный по отношению u/w (N = 57 допустимых)", "#548235"),
     )
     fig, (left, right) = plt.subplots(1, 2, figsize=(10.5, 4.6))
     for method, label, color in methods:
@@ -529,13 +543,15 @@ def _plot_gap_distribution(rows: list[dict[str, object]], output_dir: Path) -> P
         ordered = sorted(values)
         share = [(index + 1) / len(ordered) * 100.0 for index in range(len(ordered))]
         right.step(ordered, share, where="post", linewidth=2, color=color, label=label)
+    left.set_title("Гистограмма")
     left.set_xlabel("Отклонение от оптимума, %")
     left.set_ylabel("Число экземпляров")
     left.set_xlim(0, 32)
     left.grid(True, alpha=0.3)
     left.legend()
+    right.set_title("Эмпирическая функция распределения")
     right.set_xlabel("Отклонение от оптимума, %")
-    right.set_ylabel("Доля экземпляров не выше x, %")
+    right.set_ylabel("Доля решений с δ ≤ x, %")
     right.set_xlim(0, 32)
     right.set_ylim(0, 102)
     right.grid(True, alpha=0.3)

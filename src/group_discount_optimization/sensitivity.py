@@ -18,6 +18,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 
 from .algorithms import (
     solve_exhaustive,
@@ -272,6 +273,9 @@ def _series_points(rows: list[dict[str, object]]) -> dict[str, list[dict[str, fl
                 if not data:
                     continue
                 item[f"{method}_gap"] = mean(data["gap"]) if data["gap"] else 0.0
+                item[f"{method}_gap_min"] = min(data["gap"]) if data["gap"] else 0.0
+                item[f"{method}_gap_max"] = max(data["gap"]) if data["gap"] else 0.0
+                item[f"{method}_gap_count"] = float(len(data["gap"]))
                 item[f"{method}_feasible"] = mean(data["feasible"]) * 100.0
                 item[f"{method}_utility"] = mean(data["utility"])
             ordered.append(item)
@@ -296,6 +300,15 @@ def _plot_series(rows: list[dict[str, object]], output_dir: Path) -> None:
         x = [point["value"] for point in points]
         fig, (left, right) = plt.subplots(1, 2, figsize=(10, 4.4))
         for method in ("greedy_group_aware", "greedy_ratio"):
+            left.fill_between(
+                x,
+                [point[f"{method}_gap_min"] for point in points],
+                [point[f"{method}_gap_max"] for point in points],
+                color=colors[method],
+                alpha=0.12,
+                linewidth=0,
+            )
+        for method in ("greedy_group_aware", "greedy_ratio"):
             left.plot(
                 x,
                 [point[f"{method}_gap"] for point in points],
@@ -312,14 +325,39 @@ def _plot_series(rows: list[dict[str, object]], output_dir: Path) -> None:
                 color=colors[method],
                 label=labels[method],
             )
+        if name == "Порог группы":
+            value, max_gap = max(
+                ((point["value"], point["greedy_group_aware_gap_max"]) for point in points),
+                key=lambda entry: entry[1],
+            )
+            left.annotate(
+                f"макс. {max_gap:.2f} %".replace(".", ","),
+                xy=(value, max_gap),
+                xytext=(12, -4),
+                textcoords="offset points",
+                ha="left",
+                va="center",
+                fontsize=9,
+                color=colors["greedy_group_aware"],
+            )
+        top = max(
+            max(point[f"{method}_gap_max"] for point in points)
+            for method in ("greedy_group_aware", "greedy_ratio")
+        )
+        left.set_ylim(0, top * 1.18 if top > 0 else 1)
+        left.set_title("Среднее отклонение (области — min–max)")
         left.set_xlabel(xlabel)
         left.set_ylabel("Среднее отклонение, %")
         left.grid(True, alpha=0.3)
-        left.legend()
+        handles, legend_labels = left.get_legend_handles_labels()
+        handles.append(Patch(facecolor="#777777", edgecolor="none", alpha=0.25, label="Диапазон min–max"))
+        left.legend(handles=handles)
+        right.set_title("Доля допустимых решений")
         right.set_xlabel(xlabel)
         right.set_ylabel("Допустимые решения, %")
         right.set_ylim(-5, 105)
         right.grid(True, alpha=0.3)
+        right.legend()
         fig.tight_layout()
         fig.savefig(output_dir / filename, dpi=160)
         plt.close(fig)

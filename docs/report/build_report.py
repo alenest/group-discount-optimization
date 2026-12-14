@@ -42,8 +42,15 @@ BOLD_RE = re.compile(r"(\*\*.+?\*\*|\*[^*]+?\*)")
 SUB_RE = re.compile(r"(?<![A-Za-z0-9])([A-Za-z])?_(?:\{([^{}]*)\}|([A-Za-z0-9]+))")
 
 
-def _set_font(run, size: float = 14, *, bold: bool | None = None, italic: bool | None = None) -> None:
-    run.font.name = "Times New Roman"
+def _set_font(
+    run,
+    size: float = 14,
+    *,
+    bold: bool | None = None,
+    italic: bool | None = None,
+    font_name: str = "Times New Roman",
+) -> None:
+    run.font.name = font_name
     run.font.size = Pt(size)
     if bold is not None:
         run.font.bold = bold
@@ -55,7 +62,7 @@ def _set_font(run, size: float = 14, *, bold: bool | None = None, italic: bool |
         rfonts = rpr.makeelement(qn("w:rFonts"), {})
         rpr.append(rfonts)
     for attr in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
-        rfonts.set(qn(attr), "Times New Roman")
+        rfonts.set(qn(attr), font_name)
 
 
 def _add_styled(paragraph, text: str, size: float, *, bold: bool = False, italic: bool = False) -> None:
@@ -240,13 +247,18 @@ def _add_list(document: Document, items: list[str]) -> None:
 def _add_code(document: Document, text: str) -> None:
     paragraph = document.add_paragraph()
     fmt = paragraph.paragraph_format
-    fmt.space_before = Pt(0)
-    fmt.space_after = Pt(0)
+    fmt.space_before = Pt(2)
+    fmt.space_after = Pt(2)
     fmt.line_spacing = 1.0
     fmt.first_line_indent = Cm(0)
     fmt.left_indent = Cm(0)
     paragraph.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    _set_font(paragraph.add_run(text), 11)
+    lines = text.split("\n")
+    run = paragraph.add_run(lines[0])
+    for line in lines[1:]:
+        run.add_break()
+        run.add_text(line)
+    _set_font(run, 9.5, font_name="Courier New")
 
 
 def _fixed_layout(table) -> None:
@@ -276,9 +288,9 @@ def _add_table(document: Document, caption: str, rows: list[list[str]], widths: 
             table.columns[column_index].width = Cm(width)
             for cell in table.columns[column_index].cells:
                 cell.width = Cm(width)
-    # Короткие таблицы не разрываются между страницами; длинная таблица
-    # может переходить на следующую страницу с повтором заголовка.
-    keep_together = len(rows) <= 15
+    # Небольшие таблицы не разрываются между страницами; очень длинная
+    # таблица может переходить на следующую страницу с повтором заголовка.
+    keep_together = len(rows) <= 30
     for row_index, values in enumerate(rows):
         for column_index, value in enumerate(values):
             cell = table.cell(row_index, column_index)
