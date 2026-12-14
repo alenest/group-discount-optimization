@@ -17,19 +17,20 @@ from docx import Document
 from docx.enum.section import WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
-from docx.oxml import OxmlElement
+from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt
 from docx.text.paragraph import Paragraph
 
+import equations
 from content import BLOCKS, STUDENT, GROUP, TOPIC, SUPERVISOR
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 TEMPLATE = HERE / "title_template.docx"
-OUT_DOCX = HERE / "Отчет_НИР_Нестеров-v2.docx"
-OUT_PDF = HERE / "Отчет_НИР_Нестеров-v2.pdf"
-PAGES_FILE = HERE / "pages_v2.json"
+OUT_DOCX = HERE / "Отчет_НИР_Нестеров.docx"
+OUT_PDF = HERE / "Отчет_НИР_Нестеров.pdf"
+PAGES_FILE = HERE / "pages.json"
 SOFFICE = Path("C:/Program Files/LibreOffice/program/soffice.exe")
 
 BODY_LEFT = Cm(3.0)
@@ -68,8 +69,10 @@ def _add_styled(paragraph, text: str, size: float, *, bold: bool = False, italic
         if base:
             _set_font(paragraph.add_run(base), size, bold=bold, italic=italic)
         inner = match.group(2) if match.group(2) is not None else match.group(3)
-        run = paragraph.add_run(inner.replace("_", ""))
-        _set_font(run, size, bold=bold, italic=italic)
+        label = inner.replace("_", "")
+        run = paragraph.add_run(label)
+        word_index = label.isalpha() and len(label) > 1
+        _set_font(run, size, bold=bold, italic=italic and not word_index)
         run.font.subscript = True
         position = match.end()
     tail = text[position:]
@@ -273,6 +276,9 @@ def _add_table(document: Document, caption: str, rows: list[list[str]], widths: 
             table.columns[column_index].width = Cm(width)
             for cell in table.columns[column_index].cells:
                 cell.width = Cm(width)
+    # Короткие таблицы не разрываются между страницами; длинная таблица
+    # может переходить на следующую страницу с повтором заголовка.
+    keep_together = len(rows) <= 15
     for row_index, values in enumerate(rows):
         for column_index, value in enumerate(values):
             cell = table.cell(row_index, column_index)
@@ -284,7 +290,7 @@ def _add_table(document: Document, caption: str, rows: list[list[str]], widths: 
             paragraph.paragraph_format.space_before = Pt(0)
             paragraph.paragraph_format.space_after = Pt(0)
             paragraph.paragraph_format.line_spacing = 1.0
-            paragraph.paragraph_format.keep_with_next = row_index < len(rows) - 1
+            paragraph.paragraph_format.keep_with_next = keep_together and row_index < len(rows) - 1
             _add_inline(paragraph, value, size)
             if row_index == 0:
                 for run in paragraph.runs:
@@ -296,6 +302,21 @@ def _add_table(document: Document, caption: str, rows: list[list[str]], widths: 
     after.paragraph_format.space_before = Pt(0)
     after.paragraph_format.space_after = Pt(0)
     after.paragraph_format.line_spacing = 1.0
+
+
+def _add_equation(document: Document, name: str, number: str) -> None:
+    """Формула по центру строки с номером у правого поля."""
+    paragraph = document.add_paragraph()
+    fmt = paragraph.paragraph_format
+    fmt.space_before = Pt(6)
+    fmt.space_after = Pt(6)
+    fmt.line_spacing = 1.0
+    fmt.first_line_indent = Cm(0)
+    fmt.tab_stops.add_tab_stop(Cm(8.25), WD_TAB_ALIGNMENT.CENTER)
+    fmt.tab_stops.add_tab_stop(Cm(16.5), WD_TAB_ALIGNMENT.RIGHT)
+    paragraph.add_run("	")
+    paragraph._p.append(parse_xml(equations.build(name)))
+    _set_font(paragraph.add_run("	(" + number + ")"), 14)
 
 
 def _add_figure(document: Document, path: str, caption: str) -> None:
@@ -381,6 +402,8 @@ def build(pages: dict[str, int]) -> Path:
             _add_table(document, block[1], block[2], widths)
         elif kind == "fig":
             _add_figure(document, block[1], block[2])
+        elif kind == "eq":
+            _add_equation(document, block[1], block[2])
         else:
             raise ValueError(f"Неизвестный блок: {kind}")
 
